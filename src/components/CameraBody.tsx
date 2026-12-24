@@ -1,7 +1,7 @@
 'use client';
 
 import { Environment, Html, Lightformer, OrbitControls, useGLTF } from '@react-three/drei';
-import { Canvas, createPortal as createScenePortal, useThree, type ThreeEvent } from '@react-three/fiber';
+import { Canvas, createPortal as createScenePortal, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { useRouter } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -38,7 +38,30 @@ export type ControlName =
   | 'shutter';
 export type Controls = Partial<Record<ControlName, Ctl>>;
 
-const MODEL = '/models/digicam.glb';
+const MODEL = '/models/dsc-w350.glb?v=lens';
+
+/** Lens travel from the parked pose to wide, in the model's units. */
+const LENS_TRAVEL = [0.2293, 0.452, 0.6802] as const;
+const BARRIER_TRAVEL = 0.2293;
+/** Startup: hold on the front, run the lens out, then turn to the screen. */
+const HOLD_S = 0.28;
+const LENS_S = 1.55;
+const TURN_S = 1.2;
+
+const ease = (t: number) => t * t * (3 - 2 * t);
+
+/** Parked at p=0, wide and open at p=1. Barriers start opening after the lens stirs. */
+function poseLens(scene: THREE.Object3D, p: number) {
+  for (let i = 0; i < LENS_TRAVEL.length; i++) {
+    const stage = scene.getObjectByName(`lens-stage-${i + 1}`);
+    if (stage) stage.position.y = -LENS_TRAVEL[i] * p;
+  }
+  const open = Math.min(1, Math.max(0, (p - 0.1) * 2.6));
+  const upper = scene.getObjectByName('barrier-upper');
+  const lower = scene.getObjectByName('barrier-lower');
+  if (upper) upper.position.z = BARRIER_TRAVEL * open;
+  if (lower) lower.position.z = -BARRIER_TRAVEL * open;
+}
 
 /** CSS size of the LCD's long side. The short side follows the model's screen. */
 const LCD_PX = 640;
@@ -61,20 +84,19 @@ type Disc = { name: ControlName; x: number; z: number; r: number };
 
 /** Round buttons on the back, as (x, z) centres on the +Y face. */
 const BACK: Disc[] = [
-  { name: 'shutter', x: -1.117, z: 0.189, r: 0.1 },
-  { name: 'disp', x: -1.358, z: 0.189, r: 0.1 },
-  { name: 'play', x: -1.117, z: -0.624, r: 0.1 },
-  { name: 'menu', x: -1.358, z: -0.624, r: 0.1 },
+  { name: 'play', x: -0.971, z: 1.166, r: 0.11 },
+  { name: 'menu', x: -0.971, z: 0.355, r: 0.11 },
 ];
 
-/** The four-way wheel: a centre button inside four sectors. */
-const WHEEL = { x: -1.247, z: -0.212, r: 0.3, core: 0.11 };
+/** The four-way pad: a centre button inside four sectors. DISP is the up mark. */
+const WHEEL = { x: -1.166, z: 0.769, r: 0.3, core: 0.11 };
+
+/** W / T rocker on the back, above the pad. W is the viewer's left (+X). */
+const ZOOM = { x: -1.138, z: 1.877, hx: 0.3, hz: 0.11 };
 
 /** On the top plate, as (x, y) centres on the +Z face. */
 const TOP = {
-  dial: { x: -1.333, y: 0.322, r: 0.21 },
-  // The shutter sits inside the zoom lever: press the middle, or rock the ring.
-  shutter: { x: -0.885, y: 0.096, r: 0.22, core: 0.09 },
+  shutter: { x: -0.961, y: -0.024, r: 0.28 },
 };
 
 const LABELS: Record<ControlName, string> = {
@@ -96,24 +118,25 @@ function zoneAt(p: THREE.Vector3): ControlName | null {
   if (p.y > 0.28) {
     for (const b of BACK) if (Math.hypot(p.x - b.x, p.z - b.z) < b.r) return b.name;
 
+    if (Math.abs(p.x - ZOOM.x) < ZOOM.hx && Math.abs(p.z - ZOOM.z) < ZOOM.hz) {
+      // W to the viewer's left (+X), T to the right.
+      return p.x > ZOOM.x ? 'wide' : 'tele';
+    }
+
     const dx = p.x - WHEEL.x;
     const dz = p.z - WHEEL.z;
     const d = Math.hypot(dx, dz);
     if (d < WHEEL.core) return 'center';
     if (d < WHEEL.r) {
-      // Viewer's right is -X.
+      // Viewer's right is -X. The up mark is labelled DISP.
       if (Math.abs(dz) > Math.abs(dx)) return dz > 0 ? 'up' : 'down';
       return dx < 0 ? 'right' : 'left';
     }
   }
 
-  if (p.z > 0.93) {
-    const { dial, shutter } = TOP;
-    if (Math.hypot(p.x - dial.x, p.y - dial.y) < dial.r) return 'shutter';
-    const d = Math.hypot(p.x - shutter.x, p.y - shutter.y);
-    if (d < shutter.core) return 'shutter';
-    // The lever: W to the viewer's left (+X), T to the right.
-    if (d < shutter.r) return p.x > shutter.x ? 'wide' : 'tele';
+  if (p.z > 2.05) {
+    const { shutter } = TOP;
+    if (Math.hypot(p.x - shutter.x, p.y - shutter.y) < shutter.r) return 'shutter';
   }
 
   return null;
@@ -123,21 +146,86 @@ function zoneAt(p: THREE.Vector3): ControlName | null {
 
 function Model({
   portrait,
+  intro,
+  live,
   onHost,
   onPress,
   onReady,
+  onScreen,
+  onIntroDone,
   pressed,
   calibrate,
 }: {
   portrait: boolean;
+  /** First visit: start on the lens side and play the power-on. */
+  intro: boolean;
+  /** The camera is on screen, so the startup may run. */
+  live: boolean;
   onHost: (el: HTMLDivElement | null) => void;
   /** Called with the physical control pressed, before any turning. */
   onPress: (k: ControlName) => void;
   onReady: () => void;
+  onScreen: (visible: boolean) => void;
+  onIntroDone: () => void;
   pressed: ControlName | null;
   calibrate: boolean;
 }) {
   const { scene } = useGLTF(MODEL);
+  const turn = useRef<THREE.Group>(null);
+  const clock = useRef(0);
+  const finished = useRef(false);
+  const screenOn = useRef(false);
+
+  const reveal = (visible: boolean) => {
+    if (screenOn.current === visible) return;
+    screenOn.current = visible;
+    onScreen(visible);
+  };
+
+  useFrame((_, dt) => {
+    const body = turn.current;
+    if (!body) return;
+
+    if (!intro) {
+      poseLens(scene, 1);
+      body.rotation.y = Math.PI;
+      reveal(true);
+      return;
+    }
+
+    if (!live) {
+      poseLens(scene, 0);
+      body.rotation.y = 0;
+      reveal(false);
+      return;
+    }
+
+    if (finished.current) return;
+
+    clock.current += dt;
+    const t = clock.current;
+    if (t < HOLD_S) {
+      poseLens(scene, 0);
+      body.rotation.y = 0;
+      reveal(false);
+    } else if (t < HOLD_S + LENS_S) {
+      poseLens(scene, ease((t - HOLD_S) / LENS_S));
+      body.rotation.y = 0;
+      reveal(false);
+    } else if (t < HOLD_S + LENS_S + TURN_S) {
+      poseLens(scene, 1);
+      const u = ease((t - HOLD_S - LENS_S) / TURN_S);
+      body.rotation.y = u * Math.PI;
+      // The page is on the back; keep it hidden until that face is toward the viewer.
+      reveal(u > 0.62);
+    } else {
+      poseLens(scene, 1);
+      body.rotation.y = Math.PI;
+      reveal(true);
+      finished.current = true;
+      onIntroDone();
+    }
+  });
 
   const screen = useMemo(() => {
     const display = scene.getObjectByName('screen_display') as THREE.Mesh;
@@ -150,8 +238,8 @@ function Model({
     const width = box.max.x - box.min.x;
     const height = box.max.z - box.min.z;
     const center = box.getCenter(new THREE.Vector3());
-    // Just proud of the bezel (`screen`, up to y≈0.370) so neither z-fights.
-    center.y = 0.371;
+    // Just proud of the glass so the page neither z-fights nor sinks into the bezel.
+    center.y = box.max.y + 0.006;
 
     // The panel's corners are rounded: along its bottom edge the outline pulls
     // in from the sides by the corner radius.
@@ -202,8 +290,8 @@ function Model({
   }, [onReady]);
 
   return (
-    // The model's back faces -Z; turn it toward the viewer.
-    <group rotation={[0, Math.PI, 0]}>
+    // The model's back faces -Z. The startup begins on the lens side, then turns.
+    <group ref={turn} rotation={[0, intro ? 0 : Math.PI, 0]}>
       <primitive
         object={scene}
         // Events arrive once per mesh the ray passes through, nearest first;
@@ -260,11 +348,11 @@ function Model({
 /** Radius of a back button's face (the labelled cap, inside its rim). */
 const FACE_R = 0.082;
 /** Height of the button faces on the back, just proud so the dab never z-fights. */
-const FACE_Y = 0.356;
-/** A direction press lands on its icon on the wheel's ring; the centre is FUNC/SET. */
-const WHEEL_REACH = 0.165;
+const FACE_Y = 0.368;
+/** A direction press lands on its icon on the pad's ring; the centre is the select key. */
+const WHEEL_REACH = 0.175;
 const WHEEL_DAB = 0.05;
-const WHEEL_CAP = 0.085;
+const WHEEL_CAP = 0.09;
 
 /** Where each control's dab sits on the back face, as (x, z, radius). */
 const DABS: [ControlName, number, number, number][] = [
@@ -275,6 +363,8 @@ const DABS: [ControlName, number, number, number][] = [
   // Viewer's right is -X.
   ['right', WHEEL.x - WHEEL_REACH, WHEEL.z, WHEEL_DAB],
   ['left', WHEEL.x + WHEEL_REACH, WHEEL.z, WHEEL_DAB],
+  ['wide', -0.998, ZOOM.z, 0.08],
+  ['tele', -1.278, ZOOM.z, 0.08],
 ];
 
 /** A soft round spot: solid in the middle, feathered to nothing at the edge. */
@@ -352,19 +442,39 @@ const GREET_MS = 1900;
 /** The greeting is for arriving at the site, not for every page after it. */
 let greeted = false;
 
+/**
+ * World scale. drei places the LCD with CSS 3D transforms that treat one
+ * world unit as one CSS pixel. At the model's own size the lens is ~4 units
+ * from the screen, so in CSS the LCD sits ~4px from the eye under a ~1000px
+ * perspective and is magnified ~250× — and Chrome's float rounding at that
+ * magnification drifts the LCD tens of pixels off the display, differently
+ * for every canvas size. Scaling the world up keeps the CSS well-conditioned;
+ * the lens and its target scale with it, so nothing looks different.
+ */
+const WORLD = 100;
+
 /** The body's centre, which it turns about when held upright. */
-const PIVOT_Y = 1.14;
+const PIVOT_Y = 1.145 * WORLD;
+
+/**
+ * How far the canvas reaches above and below the camera, as a fraction of its
+ * height. Must match --bleed-y in camera.css: the box grows by it, so the lens
+ * zooms out by the same factor to keep the camera the same size on screen.
+ */
+const BLEED_Y = 0.15;
 
 /**
  * Where the lens sits. The canvas keeps a fixed aspect (.cam), so one framing
- * per orientation fits at any size: the body is 3.2 × 2.1 units, and at these
+ * per orientation fits at any size: the body is 3.53 × 2.07 units, and at these
  * distances it fills ~92% of the frame's limiting side.
  */
 function Framing({ portrait }: { portrait: boolean }) {
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as { update?: () => void } | null;
   useEffect(() => {
-    camera.position.set(0, PIVOT_Y, portrait ? 6.8 : 4.6);
+    camera.position.set(0, PIVOT_Y, (portrait ? 8.3 : 4.35) * WORLD);
+    camera.zoom = 1 / (1 + 2 * BLEED_Y);
+    camera.updateProjectionMatrix();
     controls?.update?.();
   }, [camera, controls, portrait]);
   return null;
@@ -417,12 +527,25 @@ export function CameraBody({
     const id = setTimeout(() => setWritten(true), GREET_MS);
     return () => clearTimeout(id);
   }, [greet]);
-  const shown = ready && written;
+
+  // Decide after mount so the server render and the first client render match.
+  const [boot, setBoot] = useState<'pending' | 'intro' | 'still'>('pending');
   useEffect(() => {
-    if (!shown) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setBoot(!greeted && !reduce ? 'intro' : 'still');
+  }, []);
+  const [introDone, setIntroDone] = useState(false);
+  const [screenOn, setScreenOn] = useState(false);
+  const onIntroDone = useCallback(() => setIntroDone(true), []);
+  const onScreen = useCallback((visible: boolean) => setScreenOn(visible), []);
+
+  const shown = ready && written && boot !== 'pending';
+  const settled = shown && (boot === 'still' || introDone);
+  useEffect(() => {
+    if (!settled) return;
     greeted = true;
     onShown?.();
-  }, [shown, onShown]);
+  }, [settled, onShown]);
 
   const portrait = usePortrait();
 
@@ -442,7 +565,12 @@ export function CameraBody({
   };
 
   return (
-    <div className="cam" data-ready={shown || undefined} data-portrait={portrait || undefined}>
+    <div
+      className="cam"
+      data-ready={shown || undefined}
+      data-portrait={portrait || undefined}
+      data-screen={screenOn || boot === 'still' || undefined}
+    >
       {greet && (
         <p className="hello" data-gone={shown || undefined}>
           <span>hello there</span>
@@ -450,17 +578,21 @@ export function CameraBody({
       )}
 
       <div className="cam-body">
-        <Canvas camera={{ position: [0, PIVOT_Y, 4.6], fov: 30 }} dpr={[1, 2]}>
+        <Canvas camera={{ position: [0, PIVOT_Y, 4.35 * WORLD], fov: 30, near: 10, far: 5000 }} dpr={[1, 2]}>
           <Framing portrait={portrait} />
           <Suspense fallback={null}>
             {/* Held upright: a quarter turn clockwise about the body's centre. */}
             <group position={[0, PIVOT_Y, 0]} rotation={[0, 0, portrait ? -Math.PI / 2 : 0]}>
-              <group position={[0, -PIVOT_Y, 0]}>
+              <group position={[0, -PIVOT_Y, 0]} scale={WORLD}>
                 <Model
                   portrait={portrait}
+                  intro={boot === 'intro'}
+                  live={shown && boot === 'intro'}
                   onHost={setHost}
                   onPress={pressHardware}
                   onReady={onReady}
+                  onScreen={onScreen}
+                  onIntroDone={onIntroDone}
                   pressed={pressed}
                   calibrate={calibrate}
                 />
@@ -490,6 +622,7 @@ export function CameraBody({
           {/* A little turn to show it's an object, never enough to lose the screen. */}
           <OrbitControls
             makeDefault
+            enabled={settled}
             target={[0, PIVOT_Y, 0]}
             enablePan={false}
             enableZoom={false}

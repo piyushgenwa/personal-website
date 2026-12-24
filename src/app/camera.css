@@ -24,13 +24,22 @@
    -------------------------------------------------------------------------- */
 
 .cam {
-  /* The canvas is framed around the model at this aspect, so it can be sized
-     from width alone. The third term keeps the whole camera inside a short
-     window instead of letting it run off the bottom. */
-  --shot-aspect: 1.649;
+  /* The camera is framed at this aspect, so it can be sized from width alone.
+     --w is the camera's own width in the layout; the third term keeps the
+     whole camera inside a short window instead of running off the bottom. */
+  --shot-aspect: 1.703;
+  --w: min(100%, 62rem, calc((100svh - 6.5rem) * var(--shot-aspect)));
+  /* The canvas reaches this far past the camera on each side, as a fraction
+     of it — anything outside the canvas is cut off, and the top dial and the
+     bottom of the body poke out when the camera is turned. Negative margins
+     give the room back, so the camera sits where it did, and the lens zooms
+     out by the same factor (BLEED_Y in CameraBody reads --bleed-y). */
+  --bleed-x: 0.08;
+  --bleed-y: 0.15;
   position: relative;
-  width: min(100%, 62rem, calc((100svh - 6.5rem) * var(--shot-aspect)));
-  aspect-ratio: var(--shot-aspect);
+  width: calc(var(--w) * (1 + 2 * var(--bleed-x)));
+  aspect-ratio: calc(var(--shot-aspect) * (1 + 2 * var(--bleed-x)) / (1 + 2 * var(--bleed-y)));
+  margin: calc(-1 * var(--w) / var(--shot-aspect) * var(--bleed-y)) calc(-1 * var(--w) * var(--bleed-x));
   line-height: 0;
 }
 .cam canvas {
@@ -118,6 +127,10 @@
 .lcd-mount {
   overflow: clip !important;
 }
+/* The page lives on the back. Hide it while the startup shows the lens. */
+.cam:not([data-screen]) .lcd-mount {
+  visibility: hidden;
+}
 
 .lcd {
   container-type: inline-size;
@@ -171,7 +184,7 @@
    Same query as the JS that turns the model. */
 @media (orientation: portrait) {
   .cam {
-    --shot-aspect: 0.6064; /* 1 / 1.649 */
+    --shot-aspect: 0.5872; /* 1 / 1.703 */
   }
 }
 
@@ -196,6 +209,6 @@
     padding: 1.2rem 0.5rem 1rem;
   }
   .cam {
-    width: min(100%, calc((100svh - 5rem) * var(--shot-aspect)));
+    --w: min(100%, calc((100svh - 5rem) * var(--shot-aspect)));
   }
 }
