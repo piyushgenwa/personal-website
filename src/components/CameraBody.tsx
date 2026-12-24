@@ -47,10 +47,10 @@ const MODEL = '/models/dsc-w350.glb?v=lens';
 const LENS_TRAVEL = [0.2293, 0.452, 0.6802] as const;
 const BARRIER_TRAVEL = 0.2293;
 /** Startup: a beat after landing, then the lens runs out and the screen lights. */
-const HOLD_S = 0.35;
+const HOLD_S = 0.1;
 const LENS_S = 1.55;
 /** The screen comes on this far into the lens's travel. */
-const SCREEN_AT = 0.7;
+const SCREEN_AT = 0.3;
 /** The camera lies lens-down, so the lens running out lifts the body this much. */
 const LIFT = 0.2;
 
@@ -505,9 +505,12 @@ function Viewer({
   useFrame((_, dt) => {
     if (!flying) return;
     const d = descent.current;
+    const before = d.at;
     const step = (Math.min(limit, d.target) - d.at) * (1 - Math.exp(-dt * 5));
     // A capped speed, so a hard flick still gets the whole flight.
     d.at += Math.max(-0.4 * dt, Math.min(0.4 * dt, step));
+    // Settle briskly; easing alone would creep over the last few percent.
+    if (d.target >= 1 && limit >= 1) d.at = Math.min(1, Math.max(d.at, before + 0.12 * dt));
     if (d.target >= 1 && limit >= 1 && d.at > 0.999) d.at = 1;
     place(d.at);
     onMove(d.at);
