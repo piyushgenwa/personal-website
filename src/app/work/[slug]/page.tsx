@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { Backdrop } from '@/components/Backdrop';
 import { CameraBody, type Controls } from '@/components/CameraBody';
 import { person } from '@/content/book';
 import { getProject, projects } from '@/content/projects';
@@ -54,7 +53,6 @@ export default async function CaseStudy({ params }: Params) {
 
   return (
     <main className="stage">
-      <Backdrop />
       <CameraBody controls={controls} lcdLabel={`Case study — ${project.title}`}>
         <div className="scr">
           <div className={`scene scene-${frame.scene}`} aria-hidden />

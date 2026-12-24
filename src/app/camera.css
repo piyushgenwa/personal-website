@@ -2,98 +2,80 @@
    The camera — a 3D model of the hardware, with the live screen on its LCD.
    Everything drawn ON the screen lives in globals.css.
 
-   Sections: stage · body · screen · small screens
+   Sections: stage · body · arriving · screen
    ========================================================================== */
 
 .stage {
   position: relative;
-  z-index: 1;
   min-height: 100svh;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 1rem;
-  padding: 2rem 1rem 1.2rem;
-  /* The screen is placed by a 3D transform; never let it widen the page. */
-  overflow-x: clip;
+  justify-content: flex-end;
+  padding: 2rem 1rem 1.1rem;
 }
 
 /* --------------------------------------------------------------------------
-   Body — the model's canvas
+   Body — the hillside and the camera in it, filling the window
    -------------------------------------------------------------------------- */
 
 .cam {
-  /* The camera is framed at this aspect, so it can be sized from width alone.
-     --w is the camera's own width in the layout; the third term keeps the
-     whole camera inside a short window instead of running off the bottom. */
-  --shot-aspect: 1.703;
-  --w: min(100%, 62rem, calc((100svh - 6.5rem) * var(--shot-aspect)));
-  /* The canvas reaches this far past the camera on each side, as a fraction
-     of it — anything outside the canvas is cut off, and the top dial and the
-     bottom of the body poke out when the camera is turned. Negative margins
-     give the room back, so the camera sits where it did, and the lens zooms
-     out by the same factor (BLEED_Y in CameraBody reads --bleed-y). */
-  --bleed-x: 0.08;
-  --bleed-y: 0.15;
-  position: relative;
-  width: calc(var(--w) * (1 + 2 * var(--bleed-x)));
-  aspect-ratio: calc(var(--shot-aspect) * (1 + 2 * var(--bleed-x)) / (1 + 2 * var(--bleed-y)));
-  margin: calc(-1 * var(--w) / var(--shot-aspect) * var(--bleed-y)) calc(-1 * var(--w) * var(--bleed-x));
+  position: fixed;
+  inset: 0;
+  overflow: clip;
   line-height: 0;
+  /* What the canvas fades up from: the same sky over the same turf. */
+  background: linear-gradient(#3d86cf, #b5d8ea 46%, #6f9a35 46.5%, #3f6b1c);
 }
+/* Drags turn the camera or fly the view; the page has nothing to scroll. */
 .cam canvas {
-  touch-action: pan-y;
+  touch-action: none;
 }
-
-/* The model and its screen. Hidden until the camera has been drawn, then
-   brought up in one piece — never a half-lit body or an empty screen. */
 .cam-body {
   position: absolute;
   inset: 0;
   opacity: 0;
-  translate: 0 0.8rem;
-  transition:
-    opacity 0.7s ease-out,
-    translate 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition: opacity 0.9s ease-out;
 }
 .cam[data-ready] .cam-body {
   opacity: 1;
-  translate: none;
 }
 
-/* The key hints below the camera wait for it too. */
+/* The key hints wait until there is something to press. */
 .stage-hint {
   transition: opacity 0.6s ease-out 0.3s;
 }
-.stage:has(.cam:not([data-ready])) .stage-hint {
+.stage:has(.cam:not([data-settled])) .stage-hint {
   opacity: 0;
+  pointer-events: none;
 }
 
-/* First visit only: a handwritten greeting while the camera loads. It writes
-   itself left to right, then fades as the camera comes up. */
-.hello {
+/* --------------------------------------------------------------------------
+   Arriving — a handwritten greeting in the sky, gone once you're on your way.
+   --at is how far down the flight is, 0–1.
+   -------------------------------------------------------------------------- */
+
+.arrive {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
+  opacity: calc(1 - var(--at, 0) * 5);
+  pointer-events: none;
+}
+.hello {
+  position: absolute;
+  inset: 13% 0 auto;
   margin: 0;
+  text-align: center;
   font-family: var(--font-script), cursive;
   font-size: clamp(3.4rem, 10vw, 8rem);
   line-height: 1.3;
   color: #fff;
-  text-shadow:
-    0 2px 18px rgb(0 60 120 / 0.55),
-    0 0 2px rgb(255 255 255 / 0.6);
-  pointer-events: none;
-  transition: opacity 0.6s ease-out;
+  text-shadow: 0 2px 18px rgb(0 60 120 / 0.45);
 }
 .hello span {
+  display: inline-block;
   /* Script glyphs overhang their box, so the wipe reaches past it. */
-  animation: write 1.6s cubic-bezier(0.45, 0.05, 0.35, 1) both;
-}
-.hello[data-gone] {
-  opacity: 0;
+  animation: write 1.6s 0.4s cubic-bezier(0.45, 0.05, 0.35, 1) both;
 }
 @keyframes write {
   from {
@@ -101,6 +83,38 @@
   }
   to {
     clip-path: inset(-30% -15% -30% -15%);
+  }
+}
+.descend {
+  position: absolute;
+  bottom: 1.4rem;
+  left: 50%;
+  translate: -50% 0;
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1.2rem;
+  border: 0;
+  background: none;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #fff;
+  text-shadow: 0 1px 6px rgb(10 40 0 / 0.8);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.descend i {
+  width: 0.65rem;
+  height: 0.65rem;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+  animation: nudge 1.8s ease-in-out infinite;
+}
+@keyframes nudge {
+  50% {
+    transform: translate(0.25rem, 0.25rem);
   }
 }
 
@@ -127,7 +141,7 @@
 .lcd-mount {
   overflow: clip !important;
 }
-/* The page lives on the back. Hide it while the startup shows the lens. */
+/* Switched off: only the dark glass of the model shows. */
 .cam:not([data-screen]) .lcd-mount {
   visibility: hidden;
 }
@@ -140,6 +154,19 @@
   background: #06172c;
   color: #fff;
   line-height: 1.5;
+}
+
+/* The backlight coming up. */
+.lcd-boot {
+  position: absolute;
+  inset: 0;
+  z-index: 28;
+  background: #04070b;
+  pointer-events: none;
+}
+.cam[data-screen] .lcd-boot {
+  opacity: 0;
+  transition: opacity 0.8s ease-out;
 }
 
 /* Reflection across the cover glass, plus the panel's own scanlines. */
@@ -176,39 +203,9 @@
   }
 }
 
-/* --------------------------------------------------------------------------
-   Small screens — the model cannot restack, so it simply scales.
-   -------------------------------------------------------------------------- */
-
-/* Held upright on a portrait screen: the canvas turns tall with the body.
-   Same query as the JS that turns the model. */
-@media (orientation: portrait) {
-  .cam {
-    --shot-aspect: 0.5872; /* 1 / 1.703 */
-  }
-}
-
 /* Keyboard hints mean nothing on a touch screen. */
 @media (hover: none) {
   .stage-hint.keys {
     display: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hello span {
-    animation: none;
-  }
-  .cam-body {
-    translate: none;
-  }
-}
-
-@media (max-width: 56rem) {
-  .stage {
-    padding: 1.2rem 0.5rem 1rem;
-  }
-  .cam {
-    --w: min(100%, calc((100svh - 5rem) * var(--shot-aspect)));
   }
 }

@@ -25,6 +25,17 @@ const PHOTOS: Record<string, string> = {
   flores: '/projects/flores-tile.jpg', // the bouquet, cropped out of the page
 };
 
+/** Projects' own front pages: on their tiles only, as a page of text behind the words is unreadable. */
+const TILES: Record<string, string> = {
+  'fta-dekho': '/projects/fta-dekho-tile.jpg',
+  ezfilter: '/projects/ezfilter-tile.jpg',
+  accord: '/projects/accord-tile.jpg',
+  eyd: '/projects/eyd-tile.jpg',
+  'research-copilot': '/projects/research-copilot-tile.jpg',
+  'diff-viz': '/projects/diff-viz-tile.jpg',
+  'macro-max': '/projects/macro-max-tile.jpg',
+};
+
 const SCENES: Scene[] = ['sky', 'meadow', 'ocean', 'dusk', 'lagoon', 'orchard', 'glacier', 'bloom'];
 
 interface Base {
@@ -34,6 +45,8 @@ interface Base {
   stamp: string;
   /** A real photograph to use instead of the painted `scene`. Path under /public. */
   photo?: string;
+  /** A picture for the index tile alone; opened, the frame shows its painted `scene`. */
+  tile?: string;
   label: string;
   sub: string;
 }
@@ -81,12 +94,12 @@ function stampOf(dates: string) {
 }
 
 /** An entry before it has been given its scene and photo. Distributes over the union. */
-type Undressed<T> = T extends unknown ? Omit<T, 'scene' | 'photo'> : never;
+type Undressed<T> = T extends unknown ? Omit<T, 'scene' | 'photo' | 'tile'> : never;
 
 // Scenes and photos are dealt out in the order things appear, so neighbours differ.
 let dealt = 0;
 function dress<T extends Entry>(e: Undressed<T>, photo?: string): T {
-  return { ...e, scene: SCENES[dealt++ % SCENES.length], photo: photo ?? PHOTOS[e.id] } as T;
+  return { ...e, scene: SCENES[dealt++ % SCENES.length], photo: photo ?? PHOTOS[e.id], tile: TILES[e.id] } as T;
 }
 
 const projectFrame = (p: Project) =>

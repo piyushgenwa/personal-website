@@ -3,9 +3,12 @@
 import { Environment, Html, Lightformer, OrbitControls, useGLTF } from '@react-three/drei';
 import { Canvas, createPortal as createScenePortal, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { useRouter } from 'next/navigation';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import * as THREE from 'three';
+import { Airborne } from './Airborne';
+import { Meadow } from './Meadow';
+import { useDescent, type Descent } from './useDescent';
 
 /**
  * The camera: a 3D model of the hardware, with the live screen laid onto its
@@ -43,10 +46,13 @@ const MODEL = '/models/dsc-w350.glb?v=lens';
 /** Lens travel from the parked pose to wide, in the model's units. */
 const LENS_TRAVEL = [0.2293, 0.452, 0.6802] as const;
 const BARRIER_TRAVEL = 0.2293;
-/** Startup: hold on the front, run the lens out, then turn to the screen. */
-const HOLD_S = 0.28;
+/** Startup: a beat after landing, then the lens runs out and the screen lights. */
+const HOLD_S = 0.35;
 const LENS_S = 1.55;
-const TURN_S = 1.2;
+/** The screen comes on this far into the lens's travel. */
+const SCREEN_AT = 0.7;
+/** The camera lies lens-down, so the lens running out lifts the body this much. */
+const LIFT = 0.2;
 
 const ease = (t: number) => t * t * (3 - 2 * t);
 
@@ -157,9 +163,9 @@ function Model({
   calibrate,
 }: {
   portrait: boolean;
-  /** First visit: start on the lens side and play the power-on. */
+  /** Arriving by scroll: lie switched off, then play the power-on. */
   intro: boolean;
-  /** The camera is on screen, so the startup may run. */
+  /** The visitor has reached the camera, so the startup may run. */
   live: boolean;
   onHost: (el: HTMLDivElement | null) => void;
   /** Called with the physical control pressed, before any turning. */
@@ -184,44 +190,28 @@ function Model({
 
   useFrame((_, dt) => {
     const body = turn.current;
-    if (!body) return;
+    if (!body || finished.current) return;
+    const pose = (p: number) => {
+      poseLens(scene, p);
+      body.position.z = -LIFT * (1 - p);
+    };
 
     if (!intro) {
-      poseLens(scene, 1);
-      body.rotation.y = Math.PI;
+      pose(1);
       reveal(true);
       return;
     }
-
     if (!live) {
-      poseLens(scene, 0);
-      body.rotation.y = 0;
+      pose(0);
       reveal(false);
       return;
     }
 
-    if (finished.current) return;
-
-    clock.current += dt;
-    const t = clock.current;
-    if (t < HOLD_S) {
-      poseLens(scene, 0);
-      body.rotation.y = 0;
-      reveal(false);
-    } else if (t < HOLD_S + LENS_S) {
-      poseLens(scene, ease((t - HOLD_S) / LENS_S));
-      body.rotation.y = 0;
-      reveal(false);
-    } else if (t < HOLD_S + LENS_S + TURN_S) {
-      poseLens(scene, 1);
-      const u = ease((t - HOLD_S - LENS_S) / TURN_S);
-      body.rotation.y = u * Math.PI;
-      // The page is on the back; keep it hidden until that face is toward the viewer.
-      reveal(u > 0.62);
-    } else {
-      poseLens(scene, 1);
-      body.rotation.y = Math.PI;
-      reveal(true);
+    clock.current += Math.min(dt, 0.1);
+    const t = Math.min(1, Math.max(0, (clock.current - HOLD_S) / LENS_S));
+    pose(ease(t));
+    reveal(t > SCREEN_AT);
+    if (t >= 1) {
       finished.current = true;
       onIntroDone();
     }
@@ -229,7 +219,8 @@ function Model({
 
   const screen = useMemo(() => {
     const display = scene.getObjectByName('screen_display') as THREE.Mesh;
-    display.visible = false;
+    // Under the live page: dark glass, which is all there is while it's off.
+    display.material = new THREE.MeshStandardMaterial({ color: '#05080c', roughness: 0.22, metalness: 0 });
 
     // The display lies flat on the +Y face.
     const geo = display.geometry;
@@ -290,8 +281,8 @@ function Model({
   }, [onReady]);
 
   return (
-    // The model's back faces -Z. The startup begins on the lens side, then turns.
-    <group ref={turn} rotation={[0, intro ? 0 : Math.PI, 0]}>
+    // The model's back faces -Z; turn it to face up out of the grass, at the viewer.
+    <group ref={turn} rotation={[0, Math.PI, 0]}>
       <primitive
         object={scene}
         // Events arrive once per mesh the ray passes through, nearest first;
@@ -436,11 +427,8 @@ const usable = (ctl: Ctl | undefined): ctl is Ctl => !!ctl && !ctl.disabled && !
 
 const ORDER: ControlName[] = ['shutter', 'wide', 'tele', 'play', 'up', 'right', 'down', 'left', 'center', 'menu', 'disp'];
 
-/** How long the greeting takes to write itself, plus a beat to read it. */
-const GREET_MS = 1900;
-
-/** The greeting is for arriving at the site, not for every page after it. */
-let greeted = false;
+/** The flight is for arriving at the site, not for every page after it. */
+let arrived = false;
 
 /**
  * World scale. drei places the LCD with CSS 3D transforms that treat one
@@ -456,27 +444,78 @@ const WORLD = 100;
 /** The body's centre, which it turns about when held upright. */
 const PIVOT_Y = 1.145 * WORLD;
 
-/**
- * How far the canvas reaches above and below the camera, as a fraction of its
- * height. Must match --bleed-y in camera.css: the box grows by it, so the lens
- * zooms out by the same factor to keep the camera the same size on screen.
- */
-const BLEED_Y = 0.15;
+/** Lens distance over the settled camera: it fills ~92% of the shot's limiting side. */
+const NEAR = { level: 4.35, upright: 8.3 };
+/** The opening view: how far off, how high (radians above the turf), and how far above the camera it looks. */
+const FAR = 44;
+const LOW = 0.2;
+const LOOK_UP = 0.18;
 
 /**
- * Where the lens sits. The canvas keeps a fixed aspect (.cam), so one framing
- * per orientation fits at any size: the body is 3.53 × 2.07 units, and at these
- * distances it fills ~92% of the frame's limiting side.
+ * The lens. The canvas fills the window; `zoom` picks the size the camera
+ * settles at. `at` 0 is out on the hillside, 1 is straight above the screen.
  */
-function Framing({ portrait }: { portrait: boolean }) {
+function Viewer({
+  portrait,
+  descent,
+  flying,
+  limit,
+  onLand,
+  onMove,
+}: {
+  portrait: boolean;
+  descent: RefObject<Descent>;
+  flying: boolean;
+  /** How far down the visitor may get — held short until the model is there. */
+  limit: number;
+  onLand: () => void;
+  onMove: (at: number) => void;
+}) {
   const camera = useThree((s) => s.camera);
+  const size = useThree((s) => s.size);
   const controls = useThree((s) => s.controls) as { update?: () => void } | null;
+  const landed = useRef(false);
+
+  const place = useCallback(
+    (at: number) => {
+      const near = portrait ? NEAR.upright : NEAR.level;
+      // Even steps in log-distance read as constant speed.
+      const dist = FAR * (near / FAR) ** at;
+      // Skim in over the grass first, then rise over the camera to look down.
+      const over = ease(Math.min(1, Math.max(0, (at - 0.3) / 0.7)));
+      const up = LOW + (Math.PI / 2 - LOW) * over;
+      camera.position.set(0, PIVOT_Y - Math.cos(up) * dist * WORLD, Math.sin(up) * dist * WORLD);
+      camera.rotation.set(Math.PI / 2 - up + LOOK_UP * (1 - ease(at)), 0, 0);
+    },
+    [camera, portrait],
+  );
+
   useEffect(() => {
-    camera.position.set(0, PIVOT_Y, (portrait ? 8.3 : 4.35) * WORLD);
-    camera.zoom = 1 / (1 + 2 * BLEED_Y);
+    const aspect = portrait ? 1 / 1.703 : 1.703;
+    const small = size.width < 900;
+    const w = Math.min(size.width * (small ? 0.96 : 0.8), 1400, (size.height - (small ? 80 : 110)) * aspect);
+    camera.zoom = w / aspect / size.height;
     camera.updateProjectionMatrix();
-    controls?.update?.();
-  }, [camera, controls, portrait]);
+    if (!flying) {
+      place(1);
+      controls?.update?.();
+    }
+  }, [camera, controls, flying, place, portrait, size]);
+
+  useFrame((_, dt) => {
+    if (!flying) return;
+    const d = descent.current;
+    const step = (Math.min(limit, d.target) - d.at) * (1 - Math.exp(-dt * 5));
+    // A capped speed, so a hard flick still gets the whole flight.
+    d.at += Math.max(-0.4 * dt, Math.min(0.4 * dt, step));
+    if (d.target >= 1 && limit >= 1 && d.at > 0.999) d.at = 1;
+    place(d.at);
+    onMove(d.at);
+    if (d.at === 1 && !landed.current) {
+      landed.current = true;
+      onLand();
+    }
+  });
   return null;
 }
 
@@ -498,13 +537,16 @@ export function CameraBody({
   controls,
   flash = false,
   lcdLabel = 'Camera screen',
+  approach = false,
   onShown,
 }: {
   children: ReactNode;
   controls: Controls;
   flash?: boolean;
   lcdLabel?: string;
-  /** Called once the camera is on screen — drawn, and past the greeting. */
+  /** On a first visit, open out on the hillside and let scrolling fly down to the camera. */
+  approach?: boolean;
+  /** Called once the camera is on and ready to use. */
   onShown?: () => void;
 }) {
   const router = useRouter();
@@ -516,34 +558,37 @@ export function CameraBody({
     setCalibrate(new URLSearchParams(location.search).has('cal'));
   }, []);
 
-  // The camera appears only once it has been drawn, and — on the first visit —
-  // not before the greeting has finished writing itself.
   const [ready, setReady] = useState(false);
   const onReady = useCallback(() => setReady(true), []);
-  const [greet] = useState(() => !greeted);
-  const [written, setWritten] = useState(!greet);
-  useEffect(() => {
-    if (!greet) return;
-    const id = setTimeout(() => setWritten(true), GREET_MS);
-    return () => clearTimeout(id);
-  }, [greet]);
 
   // Decide after mount so the server render and the first client render match.
+  // A deep link goes straight to its picture.
   const [boot, setBoot] = useState<'pending' | 'intro' | 'still'>('pending');
+  const [calm, setCalm] = useState(false);
+  const [blades, setBlades] = useState(0);
   useEffect(() => {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    setBoot(!greeted && !reduce ? 'intro' : 'still');
-  }, []);
+    setCalm(reduce);
+    setBlades(window.matchMedia('(pointer: coarse)').matches ? 110000 : 320000);
+    setBoot(approach && !arrived && !reduce && !location.hash ? 'intro' : 'still');
+  }, [approach]);
+
+  const [landed, setLanded] = useState(false);
   const [introDone, setIntroDone] = useState(false);
   const [screenOn, setScreenOn] = useState(false);
+  const onLand = useCallback(() => setLanded(true), []);
   const onIntroDone = useCallback(() => setIntroDone(true), []);
   const onScreen = useCallback((visible: boolean) => setScreenOn(visible), []);
 
-  const shown = ready && written && boot !== 'pending';
-  const settled = shown && (boot === 'still' || introDone);
+  const flying = boot === 'intro' && !landed;
+  const { descent, land } = useDescent(flying);
+  const root = useRef<HTMLDivElement>(null);
+  const onMove = useCallback((at: number) => root.current?.style.setProperty('--at', at.toFixed(3)), []);
+
+  const settled = ready && (boot === 'still' || introDone);
   useEffect(() => {
     if (!settled) return;
-    greeted = true;
+    arrived = true;
     onShown?.();
   }, [settled, onShown]);
 
@@ -559,6 +604,7 @@ export function CameraBody({
 
   /** A button on the model. Held upright, the wheel means what it points at. */
   const pressHardware = (k: ControlName) => {
+    if (!settled) return;
     if (!run((portrait && UPRIGHT[k]) || k)) return;
     setPressed(k);
     setTimeout(() => setPressed((p) => (p === k ? null : p)), 140);
@@ -566,28 +612,45 @@ export function CameraBody({
 
   return (
     <div
+      ref={root}
       className="cam"
-      data-ready={shown || undefined}
-      data-portrait={portrait || undefined}
-      data-screen={screenOn || boot === 'still' || undefined}
+      // The hillside shows at once; without the flight, wait for the camera too.
+      data-ready={boot === 'intro' || (boot === 'still' && ready) || undefined}
+      data-flying={flying || undefined}
+      data-settled={settled || undefined}
+      data-screen={screenOn || undefined}
     >
-      {greet && (
-        <p className="hello" data-gone={shown || undefined}>
-          <span>hello there</span>
-        </p>
-      )}
-
       <div className="cam-body">
-        <Canvas camera={{ position: [0, PIVOT_Y, 4.35 * WORLD], fov: 30, near: 10, far: 5000 }} dpr={[1, 2]}>
-          <Framing portrait={portrait} />
+        <Canvas
+          camera={{ position: [0, -30 * WORLD, 10 * WORLD], fov: 30, near: 10, far: 60000 }}
+          // The whole hillside is on screen until landing; keep the flight smooth, then sharpen.
+          dpr={[1, flying ? 1.2 : 1.75]}
+        >
+          {boot !== 'pending' && blades > 0 && (
+            <>
+              <Viewer
+                portrait={portrait}
+                descent={descent}
+                flying={flying}
+                limit={ready ? 1 : 0.5}
+                onLand={onLand}
+                onMove={onMove}
+              />
+              <group position={[0, PIVOT_Y, 0]} scale={WORLD}>
+                <Meadow portrait={portrait} still={calm} blades={blades} close={settled}>
+                  {flying && <Airborne descent={descent} bubbles={blades > 200000 ? 90 : 55} />}
+                </Meadow>
+              </group>
+            </>
+          )}
           <Suspense fallback={null}>
-            {/* Held upright: a quarter turn clockwise about the body's centre. */}
+            {/* Upright windows: a quarter turn clockwise about the body's centre. */}
             <group position={[0, PIVOT_Y, 0]} rotation={[0, 0, portrait ? -Math.PI / 2 : 0]}>
               <group position={[0, -PIVOT_Y, 0]} scale={WORLD}>
                 <Model
                   portrait={portrait}
-                  intro={boot === 'intro'}
-                  live={shown && boot === 'intro'}
+                  intro={boot !== 'still'}
+                  live={landed}
                   onHost={setHost}
                   onPress={pressHardware}
                   onReady={onReady}
@@ -634,12 +697,25 @@ export function CameraBody({
         </Canvas>
       </div>
 
+      {flying && (
+        <div className="arrive">
+          <p className="hello">
+            <span>hello there</span>
+          </p>
+          <button type="button" className="descend" onClick={land}>
+            Scroll down
+            <i aria-hidden />
+          </button>
+        </div>
+      )}
+
       {/* The LCD is rendered here, in the page's own React tree, and portalled
           onto the 3D screen — so links and context work as normal. */}
       {host &&
         createPortal(
           <div role="region" aria-label={lcdLabel} style={{ display: 'contents' }}>
             {children}
+            <div className="lcd-boot" aria-hidden />
             <div className="lcd-glare" aria-hidden />
             <div className="flash" data-on={flash || undefined} aria-hidden />
           </div>,
@@ -653,7 +729,7 @@ export function CameraBody({
             key={k}
             type="button"
             aria-label={LABELS[k]}
-            disabled={!usable(controls[k])}
+            disabled={!settled || !usable(controls[k])}
             onClick={() => run(k)}
           />
         ))}
