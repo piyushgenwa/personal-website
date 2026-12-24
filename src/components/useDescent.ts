@@ -5,8 +5,8 @@ import { useCallback, useEffect, useRef, type RefObject } from 'react';
 /** Wheel or finger travel, in px, from the hilltop to the camera. */
 const TRAVEL = 2600;
 const TOUCH_GAIN = 2.6;
-/** Close enough: the last stretch finishes itself. */
-const COMMIT = 0.9;
+/** The whole camera is in view from here, so the rest of the way finishes itself. */
+const COMMIT = 0.7;
 
 export interface Descent {
   /** Where the visitor has scrolled to, 0–1. The view eases after it. */
