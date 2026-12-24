@@ -9,8 +9,8 @@ import { IndexScreen, MenuOverlay, PhotoScreen, ShootScreen, type MenuItem } fro
 /**
  * The working camera. Three screens, like the real thing:
  *
- *   shoot  → viewfinder. Shutter, ●, a click on the screen, or the visit's
- *            first scroll or swipe down takes "the picture" and lands on…
+ *   shoot  → viewfinder. Shutter, ● or a click on the screen takes "the
+ *            picture" and lands on…
  *   index  → the main menu: folders, one per job, and loose pictures. ● / T
  *            opens a folder (its own index), a picture, or — for a link tile —
  *            the live site in a new tab. W backs out of a folder.
@@ -22,7 +22,8 @@ import { IndexScreen, MenuOverlay, PhotoScreen, ShootScreen, type MenuItem } fro
  */
 
 type Screen = 'shoot' | 'index' | 'photo';
-const COLS = 3;
+/** Tiles across the index: matches .index-grid, which is narrower held upright. */
+const columns = () => (window.matchMedia('(orientation: portrait)').matches ? 2 : 3);
 const FLASH_MS = 520;
 
 export function Camera() {
@@ -106,52 +107,17 @@ export function Camera() {
     }, FLASH_MS);
   }, [toIndex]);
 
-  // The first scroll or swipe down after the camera appears takes the picture —
-  // the page doesn't scroll, so that gesture has nothing better to do. Once only.
+  // Nothing responds until the visitor has reached the camera and it has started.
   const [live, setLive] = useState(false);
   const onShown = useCallback(() => setLive(true), []);
-  const swiped = useRef(false);
-  const shootRef = useRef(false);
-  shootRef.current = live && screen === 'shoot' && !menuOpen;
-  useEffect(() => {
-    const fire = () => {
-      if (swiped.current || !shootRef.current) return;
-      swiped.current = true;
-      capture();
-    };
-    const onWheel = (e: WheelEvent) => {
-      if (e.deltaY > 10) fire();
-    };
-    let start: { x: number; y: number } | null = null;
-    const onTouchStart = (e: TouchEvent) => {
-      const t = e.touches[0];
-      start = t ? { x: t.clientX, y: t.clientY } : null;
-    };
-    const onTouchEnd = (e: TouchEvent) => {
-      const t = e.changedTouches[0];
-      if (!start || !t) return;
-      // A swipe down the page is the finger moving up.
-      const dy = start.y - t.clientY;
-      if (dy > 40 && Math.abs(t.clientX - start.x) < dy) fire();
-      start = null;
-    };
-    window.addEventListener('wheel', onWheel, { passive: true });
-    window.addEventListener('touchstart', onTouchStart, { passive: true });
-    window.addEventListener('touchend', onTouchEnd, { passive: true });
-    return () => {
-      window.removeEventListener('wheel', onWheel);
-      window.removeEventListener('touchstart', onTouchStart);
-      window.removeEventListener('touchend', onTouchEnd);
-    };
-  }, [capture]);
 
   // Autofocus: the brackets go white → green shortly after the viewfinder appears.
   useEffect(() => {
-    if (screen !== 'shoot') return;
     setLocked(false);
+    if (screen !== 'shoot' || !live) return;
     const t = setTimeout(() => setLocked(true), 900);
     return () => clearTimeout(t);
-  }, [screen]);
+  }, [screen, live]);
 
   // A picture always opens scrolled to the top.
   useEffect(() => {
@@ -197,9 +163,13 @@ export function Camera() {
     } else if (screen === 'index') {
       if (k === 'left') setSel((s) => Math.max(0, s - 1));
       else if (k === 'right') setSel((s) => Math.min(items.length - 1, s + 1));
-      else if (k === 'up') setSel((s) => (s - COLS >= 0 ? s - COLS : s));
-      else if (k === 'down') setSel((s) => (s + COLS < items.length ? s + COLS : s));
-      else if (k === 'center' || k === 'tele') open(sel);
+      else if (k === 'up') setSel((s) => (s - columns() >= 0 ? s - columns() : s));
+      else if (k === 'down') {
+        const cols = columns();
+        const lastRow = Math.floor((items.length - 1) / cols);
+        // Onto a short last row, land on its final tile.
+        setSel((s) => (Math.floor(s / cols) < lastRow ? Math.min(items.length - 1, s + cols) : s));
+      } else if (k === 'center' || k === 'tele') open(sel);
       else if (k === 'wide') leaveFolder();
     } else {
       if (k === 'left') step(-1);
@@ -230,6 +200,7 @@ export function Camera() {
   const pressRef = useRef(press);
   pressRef.current = press;
   useEffect(() => {
+    if (!live) return;
     const map: Record<string, ControlName> = {
       ArrowUp: 'up',
       ArrowDown: 'down',
@@ -257,7 +228,7 @@ export function Camera() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [menuOpen, screen, folder]);
+  }, [live, menuOpen, screen, folder]);
 
   // Swipe through pictures on touch screens.
   const swipe = useRef<{ x: number; y: number } | null>(null);
@@ -283,7 +254,7 @@ export function Camera() {
 
   return (
     <div onPointerDown={onPointerDown} onPointerUp={onPointerUp} style={{ display: 'contents' }}>
-      <CameraBody controls={controls} flash={flash} lcdLabel={`Camera screen — ${screen}`} onShown={onShown}>
+      <CameraBody approach controls={controls} flash={flash} lcdLabel={`Camera screen — ${screen}`} onShown={onShown}>
         {screen === 'shoot' && <ShootScreen zoom={zoom} disp={disp} locked={locked} onShoot={capture} />}
         {screen === 'index' && (
           <IndexScreen title={title} items={items} sel={sel} disp={disp} inFolder={!!folder} onPick={open} />

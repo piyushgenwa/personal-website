@@ -1,11 +1,9 @@
-import { Backdrop } from '@/components/Backdrop';
 import { Camera } from '@/components/Camera';
 import { chapters, person } from '@/content/book';
 
 export default function Home() {
   return (
     <main className="stage">
-      <Backdrop />
       <Camera />
 
       {/* The camera is interactive; this is the same résumé for anyone without JavaScript. */}

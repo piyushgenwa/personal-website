@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { ReactNode, RefObject } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { person } from '@/content/book';
 import { roll, type Entry, type Frame } from '@/content/roll';
 
@@ -100,8 +100,8 @@ export function ShootScreen({
               <em>T</em>
             </span>
             <span className="hint">
-              <span className="on-pointer">Click or scroll to shoot ●</span>
-              <span className="on-touch">Tap or swipe to shoot ●</span>
+              <span className="on-pointer">Click to shoot ●</span>
+              <span className="on-touch">Tap to shoot ●</span>
             </span>
             <span className="mono">2026 · 09</span>
           </BottomBar>
@@ -129,15 +129,29 @@ export function IndexScreen({
   inFolder: boolean;
   onPick: (i: number) => void;
 }) {
+  // Keep the cursor in view. Set by hand: scrollIntoView would also scroll the
+  // boxes around the screen, which slides it off the 3D model.
+  const grid = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const g = grid.current;
+    const t = g?.children[sel] as HTMLElement | undefined;
+    if (!g || !t) return;
+    const pad = 12;
+    const top = t.offsetTop - pad;
+    const bottom = t.offsetTop + t.offsetHeight + pad - g.clientHeight;
+    if (g.scrollTop > top) g.scrollTop = top;
+    else if (g.scrollTop < bottom) g.scrollTop = bottom;
+  }, [sel, items]);
+
   return (
     <div className="scr scr-index">
-      <div className="index-grid">
+      <div className="index-grid" ref={grid}>
         {items.map((e, i) => (
           <button
             key={e.id}
             type="button"
-            className={`tile scene-${e.scene}${e.photo ? ' has-photo' : ''}${e.kind === 'folder' ? ' tile-folder' : ''}`}
-            style={e.photo ? { backgroundImage: `url(${e.photo})` } : undefined}
+            className={`tile scene-${e.scene}${e.photo || e.tile ? ' has-photo' : ''}${e.tile ? ' tile-page' : ''}${e.kind === 'folder' ? ' tile-folder' : ''}`}
+            style={e.photo || e.tile ? { backgroundImage: `url(${e.tile ?? e.photo})` } : undefined}
             data-sel={i === sel || undefined}
             aria-current={i === sel || undefined}
             onClick={() => onPick(i)}
@@ -322,6 +336,11 @@ function FrameBody({ frame, onJump }: { frame: Frame; onJump: (id: string) => vo
             <Link href={`/work/${p.slug}`} className="gel">
               Read the case study →
             </Link>
+            {p.links?.map((l) => (
+              <a key={l.href} className="gel" href={l.href} target="_blank" rel="noreferrer">
+                {l.label} ↗
+              </a>
+            ))}
           </p>
         </aside>
       </>

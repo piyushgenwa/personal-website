@@ -1,7 +1,13 @@
 # Personal website — genwa·shot
 
 A résumé shot on a 2000s compact camera, in Frutiger Aero. Next.js 16 (App Router),
-React 19, Tailwind v4 (reset only). Everything visual is CSS — no images, no WebGL.
+React 19, Tailwind v4 (reset only), three.js via React Three Fiber.
+
+You arrive on a hillside with a camera lying in the grass. Scrolling flies down to it
+(`useDescent.ts` turns wheel, touch and keys into progress; the page itself never
+scrolls), it powers on, and from then on only the camera responds. Deep links and
+`prefers-reduced-motion` start at the camera. The meadow (`Meadow.tsx`) is generated in
+shaders: no textures. Blade counts for desktop and touch are set in `CameraBody.tsx`.
 
 ```bash
 npm run dev        # http://localhost:3000
@@ -39,7 +45,8 @@ removes the bubbles' drift and the slides.
   button (`onClick`) or a link (`href`), so the same body drives the interactive
   home page and the plain case-study pages.
 - `src/components/Camera.tsx` — the state machine. `lcd.tsx` — what's drawn on the LCD.
-- `src/components/Backdrop.tsx` — sky, hill, bubbles.
+- `src/components/Meadow.tsx` — sky, hills, grass, daisies. `Airborne.tsx` — the butterfly and
+  soap bubbles on the way in. `useDescent.ts` — the scroll down to the camera.
 - `src/app/camera.css` — the body as a physical object. `globals.css` — tokens, wallpaper,
   and everything drawn *on* the LCD.
 

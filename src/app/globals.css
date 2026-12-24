@@ -38,7 +38,8 @@ body {
   margin: 0;
   font-family: var(--font-ui);
   color: var(--ink);
-  background: #4e9ee0;
+  background: #6fb0dd;
+  overscroll-behavior: none;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -76,36 +77,6 @@ a {
 }
 
 /* ==========================================================================
-   The wallpaper
-   ========================================================================== */
-
-.aero {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  background: #4e9ee0 url('/camera/bliss.jpg') center / cover no-repeat;
-}
-.bubble {
-  position: absolute;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 30% 26%, rgb(255 255 255 / 0.95) 0 7%, transparent 22%),
-    radial-gradient(circle at 65% 78%, rgb(255 255 255 / 0.5) 0 6%, transparent 24%),
-    radial-gradient(circle, rgb(150 225 255 / 0.1) 55%, rgb(255 255 255 / 0.55) 100%);
-  box-shadow:
-    inset 0 0 0.6rem rgb(255 255 255 / 0.7),
-    0 0.4rem 1.2rem rgb(0 90 170 / 0.18);
-  border: 1px solid rgb(255 255 255 / 0.65);
-  animation: bob 9s ease-in-out infinite;
-}
-@keyframes bob {
-  50% {
-    transform: translateY(-1.1rem);
-  }
-}
-
-/* ==========================================================================
    Glass — the Aero panel: bright top half, deeper bottom half, hard white edge
    ========================================================================== */
 
@@ -125,9 +96,12 @@ a {
 .stage-hint {
   position: relative;
   z-index: 1;
+  padding: 0.4rem 1rem 0.45rem 0.4rem;
+  border-radius: 2rem;
+  background: rgb(14 30 6 / 0.62);
   font-size: 0.8rem;
   color: #fff;
-  text-shadow: 0 1px 3px rgb(0 60 120 / 0.8);
+  text-shadow: 0 1px 2px rgb(15 40 0 / 0.9), 0 0 8px rgb(15 40 0 / 0.8);
   text-align: center;
 }
 .stage-hint a {
@@ -437,13 +411,17 @@ a {
 }
 .index-grid {
   position: absolute;
-  inset: 2.7rem 0.9rem 2.5rem;
+  inset: 2.1rem 0 2rem;
+  padding: 0.75rem 0.9rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.6) transparent;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  /* Always room for three rows, so a short folder keeps full-size tiles
-     instead of stretching one row down the screen. */
-  grid-template-rows: repeat(3, minmax(0, 1fr));
-  grid-auto-rows: minmax(0, 1fr);
+  /* Three rows to a screen, however many there are: a short folder keeps
+     full-size tiles, and a long roll scrolls. */
+  --rows: 3;
+  grid-auto-rows: calc((100% - (var(--rows) - 1) * 0.65rem) / var(--rows));
   gap: 0.65rem;
 }
 .tile {
@@ -470,6 +448,15 @@ a {
   color: #fff;
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.8);
 }
+/* A web page as the picture: start at its headline, and keep the number readable. */
+.tile-page {
+  background-position: center 12%;
+}
+.tile-page .tile-num {
+  padding: 0 0.3rem;
+  border-radius: 0.25rem;
+  background: rgb(6 23 44 / 0.72);
+}
 .tile-label {
   position: absolute;
   left: 0;
@@ -495,6 +482,7 @@ a {
 /* The LCD held upright is too narrow for three across. */
 @container (max-width: 36rem) {
   .index-grid {
+    --rows: 4;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -896,7 +884,6 @@ a {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bubble,
   .hint,
   .af[data-locked] {
     animation: none;

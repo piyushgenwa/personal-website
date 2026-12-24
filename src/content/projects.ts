@@ -1,10 +1,6 @@
 /**
  * Project registry. Add an entry here and it appears on the index and gets its
  * own page at /work/<slug> via the shared template — no new components needed.
- *
- * `thumb` must be a raster image (PNG/JPG) because the FlutedGlass shader
- * samples it as a WebGL texture. Regenerate the placeholders with
- * `node scripts/gen-thumbs.mjs`, or drop real screenshots at the same paths.
  */
 
 export type Accent = 'sodium' | 'flare' | 'aqua';
@@ -26,7 +22,8 @@ export interface Project {
   role: string;
   status: 'Shipped' | 'In progress' | 'Archived' | 'Experiment';
   stack: string[];
-  thumb: string;
+  /** Its picture in the gallery. Without one it gets a painted scene. */
+  thumb?: string;
   accent: Accent;
   /** Two or three sentences for the project page's opening. */
   summary: string;
@@ -87,6 +84,251 @@ const all: Project[] = [
       { src: '/projects/trend-pulse-philippines-tumblers.jpg', alt: 'Philippines water bottles & tumblers trend report, week of July 16, 2026' },
     ],
   },
+  // Personal projects, newest first: this is their order in the gallery.
+  {
+    slug: "fta-dekho",
+    title: "FTA Dekho",
+    tagline: "will the trade deal make it cheaper?",
+    year: '2026',
+    role: 'Design and build',
+    status: 'Shipped',
+    stack: ["Next.js", "TypeScript", "MiniSearch", "Python"],
+    thumb: '/projects/fta-dekho-tile.jpg',
+    accent: 'aqua',
+    summary:
+      "A tracker for India’s trade deals. Search a car, a drink, any product or an HS code to see the import duty today and how the India-EU deal cuts it year by year, with every tariff figure linked to its official source.",
+    metrics: [
+      { value: "1,385", label: "sourced pages" },
+      { value: "3", label: "deals tracked: EU, Canada, US" },
+    ],
+    blocks: [
+      {
+        heading: "The problem",
+        body: [
+          "Whether a trade deal makes a BMW or a bottle of wine cheaper is a simple question with its answer buried in hundreds of pages of tariff schedules, written for customs officers and sorted by HS code.",
+        ],
+      },
+      {
+        heading: "How it works",
+        body: [
+          "Python parsers read the official schedule PDFs into structured data, and a static site is built from that: one page per tariff heading, plus pages for cars and for each deal. There is no database, no login and no chatbot.",
+          "A figure that can’t be verified is labelled as unverified rather than estimated.",
+        ],
+      },
+      {
+        heading: "Status",
+        body: [
+          "Search covers India-EU duties only, because the US and Canada have not published their tariff schedules yet. The India-EU deal is signed but not in force, so the cuts shown are what has been agreed, not what applies today.",
+        ],
+      },
+    ],
+    links: [{ label: 'Live', href: 'https://fta-dekho.vercel.app/' }],
+    screenshots: [
+      { src: '/projects/fta-dekho-search.jpg', alt: "Searching for BMW: the duty today and after the deal, model by model" },
+    ],
+  },
+  {
+    slug: "ezfilter",
+    title: "ezfilter",
+    tagline: "copy the look of any photo onto your own",
+    year: '2026',
+    role: 'Design and build',
+    status: 'Shipped',
+    stack: ["React", "TypeScript", "WebGL2", "FastAPI", "PyTorch"],
+    thumb: '/projects/ezfilter-tile.jpg',
+    accent: 'flare',
+    summary:
+      "Add a photo whose colors you love, then one of your own. ezfilter fits the look of the first and applies it to the second, offering a set of versions to pick from. Most run in your browser, so your photos stay on your device.",
+    blocks: [
+      {
+        heading: "How it works",
+        body: [
+          "The browser engine fits tone curves and a 3D palette from color statistics, bakes them into a lookup table, and applies it live in WebGL. You can save the photo at full resolution or export the look as a LUT.",
+          "A smarter mode pairs like with like: sky with sky, foliage with foliage, ground with ground, buildings with buildings. That one and a neural option run on a server, so those two do upload your photos.",
+        ],
+      },
+    ],
+    links: [{ label: 'Live', href: 'https://ezfilter-fawn.vercel.app/' }],
+    screenshots: [
+      { src: '/projects/ezfilter-home.jpg', alt: "Two photos in: the look you love, and the one to restyle" },
+    ],
+  },
+  {
+    slug: "accord",
+    title: "Accord",
+    tagline: "contract review against the deal you actually agreed",
+    year: '2026',
+    role: 'Design and build',
+    status: 'Experiment',
+    stack: ["React", "TypeScript", "Vite", "Gemini"],
+    thumb: '/projects/accord-tile.jpg',
+    accent: 'sodium',
+    summary:
+      "An AI contract review workspace for sourcing teams. It checks a supplier’s contract against the purchase order, the emails and the spec, shows the evidence for every mismatch, and holds signature until the blockers are fixed.",
+    blocks: [
+      {
+        heading: "The problem",
+        body: [
+          "A contract can bill the 5,000-unit price on a 10,000-unit order, and nobody notices because the right price is in an email. The contract reads fine on its own; it is only wrong next to everything else that was agreed.",
+        ],
+      },
+      {
+        heading: "How it works",
+        body: [
+          "Each finding points to the exact line in each document that disagrees. You can read any document in place with the findings highlighted, turn a suggestion into a tracked change, or route a blocker to Legal.",
+        ],
+      },
+      {
+        heading: "Status",
+        body: [
+          "A clickable prototype. All the companies, people and contracts in it are fictional sample data.",
+        ],
+      },
+    ],
+    links: [{ label: 'Live', href: 'https://accord-delta-dusky.vercel.app/' }],
+    screenshots: [
+      { src: '/projects/accord-home.jpg', alt: "The contract queue, with blockers counted per contract (sample data)" },
+    ],
+  },
+  {
+    slug: "eyd",
+    title: "Explore Your Data",
+    tagline: "research answers that show you who disagreed",
+    year: '2026',
+    role: 'Design and build',
+    status: 'Experiment',
+    stack: ["React", "TypeScript", "Gemini", "TypeSafe Jev"],
+    thumb: '/projects/eyd-tile.jpg',
+    accent: 'aqua',
+    summary:
+      "A chat over a library of user studies. It answers with exact participant quotes, asks a clarifying question when yours is vague, and shows the strongest evidence against a claim as well as for it.",
+    metrics: [
+      { value: "40", label: "studies in the sample library" },
+      { value: "178", label: "participants" },
+    ],
+    blocks: [
+      {
+        heading: "The idea",
+        body: [
+          "Most AI research tools summarize, and a summary hides disagreement. Here you can put a claim to the library and see which participants support it, which contradict it, and which never mentioned it.",
+        ],
+      },
+      {
+        heading: "How it works",
+        body: [
+          "The work is split three ways. One model writes the answers. A second makes the judgment calls, such as how each participant’s words bear on the claim. Plain code does the counting, so a model never produces a number.",
+        ],
+      },
+      {
+        heading: "Status",
+        body: [
+          "A working prototype. The studies and participants are fictional.",
+        ],
+      },
+    ],
+    links: [{ label: 'Live', href: 'https://eyd-prototype.vercel.app/' }],
+    screenshots: [
+      { src: '/projects/eyd-home.jpg', alt: "One question box over the whole library" },
+    ],
+  },
+  {
+    slug: "research-copilot",
+    title: "Research Copilot",
+    tagline: "every claim linked to the person who said it",
+    year: '2026',
+    role: 'Design and build',
+    status: 'Experiment',
+    stack: ["Python", "FastAPI", "Gemini", "TypeSafe Jev"],
+    thumb: '/projects/research-copilot-tile.jpg',
+    accent: 'flare',
+    summary:
+      "A question-and-answer tool for user research, and the forerunner of Explore Your Data. It answers only from the studies it holds, links each claim to its source quote, and tells you when a question is out of scope.",
+    metrics: [
+      { value: "40", label: "studies in the library" },
+      { value: "182", label: "participants" },
+    ],
+    blocks: [
+      {
+        heading: "How it works",
+        body: [
+          "Every question is routed first: some need the catalogue, some need a count, some need quotes. Excerpts are then checked for whether they are relevant and actually contain evidence.",
+          "If nothing passes, it says there isn’t enough evidence instead of writing an answer. Each source opens at its place in the transcript.",
+        ],
+      },
+    ],
+    links: [{ label: 'Live', href: 'https://research-copilot-nine.vercel.app/' }],
+    screenshots: [
+      { src: '/projects/research-copilot-home.jpg', alt: "Starting points, including one that is deliberately out of scope" },
+    ],
+  },
+  {
+    slug: 'sprite-mart',
+    title: 'Sprite Mart',
+    tagline: 'a character stays the character across every pose',
+    year: '2026',
+    role: 'Design and build',
+    status: 'In progress',
+    stack: ['TypeScript', 'Next.js', 'Gemini', 'ONNX'],
+    thumb: '/projects/sprite-mart.png',
+    accent: 'flare',
+    summary:
+      'A pixel-art sprite generator: describe a character once, then generate Idle, Run, Jump, and Attack poses that are recognizably the same character with a real transparent background, not a flat color a game engine has to key out by hand.',
+    blocks: [
+      {
+        heading: 'The problem',
+        body: [
+          'Image models are good at a single sprite and bad at a set. Ask for "the same knight, now jumping" and you get a different knight — different palette, different proportions, different armor — which is useless for a sprite sheet where every pose has to read as one character.',
+          'The models also can\'t emit a real alpha channel. They paint a background color instead, and naive keying leaves feathered, speckled edges that look wrong at pixel-art scale.',
+        ],
+      },
+      {
+        heading: 'Approach',
+        body: [
+          'The first generated sprite is locked as a character reference; every later pose is sent back to the image model with that reference image and an instruction to keep the character and change only the pose, so identity holds across the set.',
+          'Backgrounds are stripped server-side with ML background removal, then the alpha channel is binarized to a hard 0/255 cutoff so edges stay crisp instead of feathered, and a connected-component despeckle pass drops the halo of stray pixels segmentation leaves behind.',
+        ],
+      },
+      {
+        heading: 'Status',
+        body: [
+          'Character consistency and real transparency both work end to end. Open problems: the background-removal model is AGPL-licensed, fine for a prototype but blocking for any commercial release; output is 1024×1024 and CSS-pixelated rather than true NxN pixel art; and the character reference lives in memory only, so it\'s gone on refresh — no accounts or storage yet.',
+        ],
+      },
+    ],
+    links: [{ label: 'Live', href: 'https://sprite-mart.vercel.app/' }],
+  },
+  {
+    slug: "diff-viz",
+    title: "diff-viz",
+    tagline: "merges to main, turned into launch posts",
+    year: '2026',
+    role: 'Design and build',
+    status: 'Shipped',
+    stack: ["Next.js", "Claude", "Playwright", "Postgres", "Inngest"],
+    thumb: '/projects/diff-viz-tile.jpg',
+    accent: 'sodium',
+    summary:
+      "diff-viz watches merges to main, keeps only the changes a user would notice, screenshots the live product, and drafts a changelog entry plus X and LinkedIn posts. Nothing goes out until you approve it.",
+    blocks: [
+      {
+        heading: "The problem",
+        body: [
+          "Shipping is the easy part. Telling anyone about it is a separate job that comes after the interesting work is done, so it rarely happens.",
+        ],
+      },
+      {
+        heading: "How it works",
+        body: [
+          "Connect one repository and point it at your live product. Merges are filtered for user-visible changes, batched into a daily or weekly update, and paired with fresh screenshots.",
+          "Every draft lands in an approval inbox first. It never posts by itself.",
+        ],
+      },
+    ],
+    links: [{ label: 'Live', href: 'https://diff-viz.vercel.app/' }],
+    screenshots: [
+      { src: '/projects/diff-viz-home.jpg', alt: "The diff-viz landing page" },
+    ],
+  },
   {
     slug: 'flores',
     title: 'Flores',
@@ -137,39 +379,59 @@ const all: Project[] = [
     ],
   },
   {
-    slug: 'sprite-mart',
-    title: 'Sprite Mart',
-    tagline: 'a character stays the character across every pose',
+    slug: "macro-max",
+    title: "MacroMax",
+    tagline: "type what you ate, get your macros",
     year: '2026',
     role: 'Design and build',
-    status: 'In progress',
-    stack: ['TypeScript', 'Next.js', 'Gemini', 'ONNX'],
-    thumb: '/projects/sprite-mart.png',
-    accent: 'flare',
+    status: 'Shipped',
+    stack: ["Next.js", "TypeScript", "Firebase", "OpenAI"],
+    thumb: '/projects/macro-max-tile.jpg',
+    accent: 'aqua',
     summary:
-      'A pixel-art sprite generator: describe a character once, then generate Idle, Run, Jump, and Attack poses that are recognizably the same character with a real transparent background, not a flat color a game engine has to key out by hand.',
+      "A macro tracker you talk to normally. Type what you ate in plain language and AI works out the foods and estimates the macros, then your day fills in as activity rings and charts.",
     blocks: [
       {
-        heading: 'The problem',
+        heading: "The problem",
         body: [
-          'Image models are good at a single sprite and bad at a set. Ask for "the same knight, now jumping" and you get a different knight — different palette, different proportions, different armor — which is useless for a sprite sheet where every pose has to read as one character.',
-          'The models also can\'t emit a real alpha channel. They paint a background color instead, and naive keying leaves feathered, speckled edges that look wrong at pixel-art scale.',
+          "Tracking macros dies the moment logging a meal takes longer than eating it. Searching a food database and weighing portions is exactly that kind of work.",
         ],
       },
       {
-        heading: 'Approach',
+        heading: "How it works",
         body: [
-          'The first generated sprite is locked as a character reference; every later pose is sent back to the image model with that reference image and an instruction to keep the character and change only the pose, so identity holds across the set.',
-          'Backgrounds are stripped server-side with ML background removal, then the alpha channel is binarized to a hard 0/255 cutoff so edges stay crisp instead of feathered, and a connected-component despeckle pass drops the halo of stray pixels segmentation leaves behind.',
-        ],
-      },
-      {
-        heading: 'Status',
-        body: [
-          'Character consistency and real transparency both work end to end. Open problems: the background-removal model is AGPL-licensed, fine for a prototype but blocking for any commercial release; output is 1024×1024 and CSS-pixelated rather than true NxN pixel art; and the character reference lives in memory only, so it\'s gone on refresh — no accounts or storage yet.',
+          "One text box replaces the food search. There is no account to create: it signs you in anonymously and keeps your profile and daily logs private to you.",
         ],
       },
     ],
+    links: [{ label: 'Live', href: 'https://macro-max.vercel.app/' }],
+  },
+  {
+    slug: "cloth-board",
+    title: "Cloth Board",
+    tagline: "a moodboard for clothes you might actually buy",
+    year: '2026',
+    role: 'Design and build',
+    status: 'Shipped',
+    stack: ["React", "TypeScript", "Vite", "Zustand"],
+    accent: 'flare',
+    summary:
+      "A canvas for planning outfits. Paste a product URL and it pulls in the item and its price, then arrange everything into sections.",
+    blocks: [
+      {
+        heading: "The problem",
+        body: [
+          "Moodboards for clothes usually mean screenshots scattered across a camera roll, with no price and no way back to the shop.",
+        ],
+      },
+      {
+        heading: "How it works",
+        body: [
+          "Paste a link to add an item, drag it where you want it, and draw sections to group outfits. The board starts empty, so have a product link ready.",
+        ],
+      },
+    ],
+    links: [{ label: 'Live', href: 'https://cloth-board.vercel.app/' }],
   },
   {
     slug: 'ledger',
