@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Great_Vibes, Open_Sans, Share_Tech_Mono } from 'next/font/google';
+import { Analytics } from '@vercel/analytics/next';
 import { person } from '@/content/book';
 import './globals.css';
 import './camera.css';
@@ -36,7 +37,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${openSans.variable} ${shareTech.variable} ${greatVibes.variable}`}>
-      <body>{children}</body>
+      <body>
+        {children}
+        <Analytics />
+      </body>
     </html>
   );
 }
